@@ -47,7 +47,7 @@
   for(const m of data.monthly){const d=Number(m.deposits),w=Number(m.withdrawals);deposits+=d;withdrawals+=w;const row=make("tr");for(const value of [m.month.slice(0,7),money(d),money(w),money(d-w)])row.append(make("td",value));tbody.append(row);}
   el("goalMonthlySummary").replaceChildren(tile("12-month deposits",money(deposits)),tile("12-month withdrawals",money(withdrawals)),tile("12-month net",money(deposits-withdrawals)));
   const checks=el("bankCheckHistory");checks.replaceChildren();
-  for(const r of data.checks){const n=tile(dateTime(r.created_at),Number(r.difference)===0?"Matched":"Difference: "+money(r.difference),r.note||"");n.append(make("small","Actual: "+money(r.actual)),make("small","Expected: "+money(r.expected)),make("small","Dad's cash: "+money(r.dad_cash)+" · My savings: "+money(r.personal_savings)));checks.append(n);}
+  for(const r of data.checks){const n=tile(dateTime(r.created_at),Number(r.difference)===0?"Matched":"Difference: "+money(r.difference),r.note||"");n.append(make("small","Actual: "+money(r.actual)),make("small","Expected: "+money(r.expected)),make("small","Dad's cash: "+money(r.dad_cash)+" · My savings: "+money(r.personal_savings)+" · Mal’s savings: "+(r.mal_savings==null?"Not recorded":money(r.mal_savings))));checks.append(n);}
   if(!data.checks.length)checks.append(make("p","No saved bank checks yet."));
   el("goalDashboardContent").hidden=false;
  }

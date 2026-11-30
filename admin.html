@@ -2663,6 +2663,26 @@
             </div>
           </div>
 
+          <details class="admin-disclosure" id="oldHouseholdEntry">
+            <summary>Old household repayment (separate from regular bills)</summary>
+            <p class="small-note">Use this only for the historical MVR 12,000 settlement. It will not reduce the regular monthly household balance.</p>
+            <form id="oldHouseholdForm">
+              <div class="form-row">
+                <div class="field"><label for="oldPayer">Payer</label><select id="oldPayer"><option>Inaad</option><option>Imaad</option><option>Dad</option></select></div>
+                <div class="field"><label for="oldDate">Payment date</label><input id="oldDate" type="date" required></div>
+              </div>
+              <div class="form-row">
+                <div class="field"><label for="oldMonth">Installment month</label><input id="oldMonth" type="month" required></div>
+                <div class="field"><label for="oldAmount">Amount (MVR)</label><input id="oldAmount" type="number" min="0.01" step="0.01" required inputmode="decimal"></div>
+              </div>
+              <div class="field"><label for="oldNote">Note</label><textarea id="oldNote" maxlength="250"></textarea></div>
+              <button class="primary-button" type="submit" id="oldSave">Save old household repayment</button>
+            </form>
+            <p id="oldStatus" role="status"></p>
+            <button class="history-button" id="oldRefresh" type="button">Refresh old repayment history</button>
+            <div id="oldHistory" role="region" aria-label="Old household repayment history"></div>
+          </details>
+          <p class="small-note">Regular household payment</p>
           <form id="paymentForm">
             <fieldset id="paymentFields" class="quick-fields">
 
@@ -2986,6 +3006,7 @@
       <dl class="payment-detail-grid" id="paymentDetailValues"></dl>
       <div class="history-actions">
         <button class="history-button primary" id="startCorrection" type="button">Correct payment</button>
+        <button class="history-button" id="moveOldPayment" type="button">Move to old household expenses</button>
         <button class="history-button" id="reloadPaymentDetail" type="button">Reload details</button>
       </div>
 
@@ -4963,7 +4984,7 @@
     function setCorrectionSaving(saving) {
       paymentDetailState.saving = saving;
       paymentElement("correctionFields").disabled = saving;
-      ["paymentDialogClose", "startCorrection", "reloadPaymentDetail", "earlierPaymentChanges"].forEach(id => {
+      ["paymentDialogClose", "startCorrection", "reloadPaymentDetail", "earlierPaymentChanges", "moveOldPayment"].forEach(id => {
         paymentElement(id).disabled = saving;
       });
       paymentElement("saveCorrection").textContent = saving ? "Saving…" : "Save correction";
@@ -5033,6 +5054,62 @@
       paymentElement("historyTotals").textContent = "";
       paymentStatus("historyStatus", "");
     }
+
+
+    // Separate old household repayment workflow; no changes to regular payment submission.
+    let oldSaving=false, oldReadVersion=0;
+    async function loadOldHouseholdHistory(){
+      const user=currentUser?.id,version=++oldReadVersion,box=paymentElement("oldHistory");
+      box.replaceChildren();if(!user)return;
+      try{
+        const result=await supabaseClient.from("dhaftar_old_household_payments").select("payer_name,payment_date,billing_month,amount,note,reason").order("payment_date",{ascending:false}).order("created_at",{ascending:false}).limit(100);
+        if(version!==oldReadVersion||currentUser?.id!==user)return;
+        if(result.error)throw result.error;
+        for(const row of result.data||[]){
+          const line=document.createElement("p");line.className="small-note";
+          line.textContent=householdPersonName(row.payer_name)+" · "+row.payment_date+" · "+formatMVR(row.amount)+" · "+displayMonth(row.billing_month)+(row.note?" · "+row.note:"");
+          box.append(line);
+        }
+        if(!box.children.length)box.textContent="No recorded repayments.";
+      }catch(e){if(version===oldReadVersion&&currentUser?.id===user)box.textContent="Unable to load old repayments: "+paymentFeatureError(e);}
+    }
+    paymentElement("oldDate").value=localToday();
+    paymentElement("oldMonth").value=localToday().slice(0,7);
+    paymentElement("oldHouseholdEntry").addEventListener("toggle",()=>{if(paymentElement("oldHouseholdEntry").open)void loadOldHouseholdHistory();});
+    paymentElement("oldRefresh").addEventListener("click",()=>void loadOldHouseholdHistory());
+    paymentElement("oldHouseholdForm").addEventListener("submit",async event=>{
+      event.preventDefault();const user=currentUser?.id;if(!user||oldSaving)return;
+      const payer=householdPaymentCode(paymentElement("oldPayer").value),date=paymentElement("oldDate").value,month=paymentMonthDate(paymentElement("oldMonth").value),cents=quickMoneyCents(paymentElement("oldAmount").value),note=paymentElement("oldNote").value.trim();
+      const status=paymentElement("oldStatus");if(!(cents>0)||!date){status.textContent="Enter valid repayment details.";return;}
+      if(!confirm("Record "+formatMVR(cents/100)+" as OLD household repayment?"))return;
+      oldSaving=true;paymentElement("oldSave").disabled=true;let request=null,prior=true,saved=false;
+      try{
+        prior=DhaftarRequests.hasPending(user,"old-household-payment");
+        request=await DhaftarRequests.begin(user,"old-household-payment",[payer,date,month,cents,note]);
+        if(currentUser?.id!==user)return;
+        const result=await supabaseClient.rpc("dhaftar_record_old_household_payment",{p_id:request.id,p_payer:payer,p_date:date,p_month:month,p_amount:cents/100,p_note:note});
+        if(result.error)throw result.error;saved=true;DhaftarRequests.finish(request);
+        if(currentUser?.id!==user)return;
+        paymentElement("oldAmount").value="";paymentElement("oldNote").value="";status.textContent="Old household repayment recorded.";await loadOldHouseholdHistory();
+      }catch(e){if(!saved&&request&&!prior&&DhaftarRequests.definiteRejection(e))DhaftarRequests.finish(request);if(currentUser?.id===user)status.textContent=saved?"Saved; refresh history.":paymentFeatureError(e)+" If uncertain, retry the same details.";}
+      finally{oldSaving=false;paymentElement("oldSave").disabled=false;}
+    });
+    paymentElement("moveOldPayment").addEventListener("click",async ()=>{
+      const user=currentUser?.id,data=paymentDetailState.data,p=data?.payment;
+      if(!user||!p||!data.version||paymentDetailState.saving)return;
+      const reason=prompt("Reason for moving "+formatMVR(p.amount)+" from regular household to OLD household expenses:","Recorded in wrong category");
+      if(!reason?.trim()||reason.trim().length>300)return;
+      if(!confirm("Move this payment? The original payment details and reason will be retained. Regular monthly balance will be recalculated."))return;
+      setCorrectionSaving(true);paymentElement("moveOldPayment").disabled=true;
+      try{
+        const result=await supabaseClient.rpc("dhaftar_move_old_household_checked",{p_id:p.id,p_version:data.version,p_reason:reason.trim(),p_amount:Number(p.amount),p_month:String(p.billing_month).slice(0,10)});
+        if(result.error)throw result.error;
+        if(currentUser?.id!==user)return;
+        paymentElement("paymentDialog").close();showMessage("Moved to old household expenses.");
+        await Promise.allSettled([loadPaymentHistory(1),loadOverview(),loadHouseholdBalance(),loadMonthlyClosingDashboard(),loadOldHouseholdHistory()]);
+      }catch(e){if(currentUser?.id===user)paymentStatus("paymentDetailStatus",paymentFeatureError(e),true);}
+      finally{setCorrectionSaving(false);paymentElement("moveOldPayment").disabled=false;}
+    });
 
     paymentElement("historyMonth").value = currentHistoryMonth();
     paymentPayerOptions(paymentElement("historyPayer"), paymentHistoryState.payers, true, "");

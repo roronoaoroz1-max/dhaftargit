@@ -6,6 +6,9 @@ on:
       - 'dhaftar-ux.js'
       - 'dhaftar-ux.css'
       - 'tests/phase11*'
+      - 'tests/mal-savings*'
+      - 'mal-savings.js'
+      - 'database/mal_shared_savings.sql'
       - 'dhaftar-smart.js'
       - 'dhaftar-smart.css'
       - 'personal-assets.js'
@@ -108,6 +111,10 @@ jobs:
         run: node tests/phase9-interface.test.mjs
       - name: Verify smart forms and privacy
         run: node tests/phase10-interface.test.mjs
+      - name: Apply Mal savings migration
+        run: psql -X -v ON_ERROR_STOP=1 -f database/mal_shared_savings.sql
+      - name: Verify Mal savings behavior
+        run: psql -X -v ON_ERROR_STOP=1 -f tests/mal-savings-database.test.sql
       - name: Install pinned browser test tooling
         run: |
           npm install --no-save --package-lock=false playwright@1.58.2

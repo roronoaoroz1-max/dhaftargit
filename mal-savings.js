@@ -23,11 +23,15 @@ async function submit(e){
  const raw=el("malSavingsAmount").value.trim(),amount=Number(raw),date=el("malSavingsDate").value,type=el("malSavingsType").value,note=el("malSavingsNote").value.trim()||null;
  if(!/^\d+(\.\d{1,2})?$/.test(raw)||!Number.isFinite(amount)||amount<=0||amount>=1e12||!date||!["deposit","withdrawal"].includes(type)){status("Enter valid savings details.");return;}
  if(!root.confirm((type==="deposit"?"Add ":"Withdraw ")+cfg.money(amount,"MVR")+(type==="deposit"?" to":" from")+" Mal’s savings?"))return;
- busy=true;el("malSavingsSubmit").disabled=true;let req,saved=false,prior=true;
- try{prior=root.DhaftarRequests.hasPending(owner,"mal-savings");req=await root.DhaftarRequests.begin(owner,"mal-savings",[date,type,Math.round(amount*100),note]);if(cfg.user()!==owner)throw Error("Account changed");
- const r=await cfg.client.rpc("dhaftar_record_mal_savings",{p_id:req.id,p_date:date,p_type:type,p_amount:amount,p_note:note});if(r.error)throw r.error;saved=true;root.DhaftarRequests.finish(req);
+ busy=true;el("malSavingsSubmit").disabled=true;let saved=false;
+ try{
+ await root.DhaftarRequests.submit(owner,"mal-savings",[date,type,Math.round(amount*100),note],id=>{
+   if(cfg.user()!==owner)throw Error("Account changed");
+   return cfg.client.rpc("dhaftar_record_mal_savings",{p_id:id,p_date:date,p_type:type,p_amount:amount,p_note:note});
+ });
+ saved=true;
  if(cfg.user()!==owner)return;el("malSavingsAmount").value="";el("malSavingsNote").value="";status("Saved. Refreshing…");await cfg.refreshAll();if(cfg.user()===owner)status(ready?"Saved successfully.":"Saved; reload to see balance.");
- }catch(err){if(!saved&&req&&!prior&&root.DhaftarRequests.definiteRejection(err))root.DhaftarRequests.finish(req);if(cfg.user()===owner)status(saved?"Saved; reload before another entry.":(err.message||"Unable to confirm")+" Retry with the same details if uncertain.");}
+ }catch(err){if(cfg.user()===owner)status(saved?"Saved; reload before another entry.":(err.message||"Unable to confirm")+" Retry with the same details if uncertain.");}
  finally{busy=false;el("malSavingsSubmit").disabled=!ready;}
 }
 function bind(options){cfg=options;el("malSavingsForm").addEventListener("submit",submit);el("malSavingsDate").value=options.today();}

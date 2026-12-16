@@ -97,9 +97,10 @@
       #statementReport[hidden] { display:none !important; }
     }
   </style>
-  <link rel="stylesheet" href="notifications.css">
-<link rel="stylesheet" href="dhaftar-ux.css">
-<link rel="stylesheet" href="dhaftar-smart.css">
+  <link rel="stylesheet" href="notifications.css?v=2.1.0">
+<link rel="stylesheet" href="dhaftar-ux.css?v=2.1.0">
+<link rel="stylesheet" href="dhaftar-smart.css?v=2.1.0">
+<link rel="stylesheet" href="dhaftar-status.css?v=2.1.0">
 </head>
 <body>
   <main>
@@ -138,8 +139,9 @@
       <p class="note">Household payments are not a calculation of this person's household debt. Loan balances are current, including repayments outside the selected period. Currencies are shown separately without conversion. Cancelled and paid loans are excluded from outstanding totals; their recorded repayments remain listed. Credit balances appear on individual loan rows.</p>
     </article>
   </main>
+  <script src="dhaftar-status.js?v=2.1.0"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="supabase-client.js"></script>
+  <script src="supabase-client.js?v=2.1.0"></script>
   <script>
     "use strict";
     // Dhaftar is the household code; Imaad is the person. Keep stored codes
@@ -711,11 +713,11 @@
     });
     void startStatements();
   </script>
-  <script src="notifications.js"></script>
+  <script src="notifications.js?v=2.1.0"></script>
   <script>if(typeof supabaseClient!=="undefined")DhaftarNotifications.bind(supabaseClient);</script>
-<script src="dhaftar-ux.js"></script>
+<script src="dhaftar-ux.js?v=2.1.0"></script>
 <script>DhaftarUX.init();</script>
-<script src="dhaftar-smart.js"></script>
+<script src="dhaftar-smart.js?v=2.1.0"></script>
 <script>DhaftarSmart.bind(supabaseClient);</script>
 </body>
 </html>

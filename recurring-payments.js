@@ -49,17 +49,13 @@
  async function write(form,scope,rpc,payload,onSuccess){
   const user=cfg.userId();if(busy||!user||!ready)return;
   busy=true;const button=form.querySelector("button[type=submit]");button.disabled=true;
-  let request=null,prior=true,saved=false;
+  let saved=false;
   try{
-   prior=root.DhaftarRequests.hasPending(user,scope);
-   request=await root.DhaftarRequests.begin(user,scope,payload);
-   const r=await cfg.client.rpc(rpc,{p_id:request.id,...payload});if(r.error)throw r.error;
+   await root.DhaftarRequests.submit(user,scope,payload,id => cfg.client.rpc(rpc,{p_id:id,...payload}));
    saved=true;
    if(cfg.userId()===user)onSuccess();
-   root.DhaftarRequests.finish(request);
    if(cfg.userId()===user){const ok=await refresh();status(ok?"Saved successfully.":"Saved; refresh to view latest records.",!ok);}
   }catch(e){
-   if(!saved&&request&&!prior&&root.DhaftarRequests.definiteRejection(e)){try{root.DhaftarRequests.finish(request);}catch(_){}}
    if(cfg.userId()===user)status(saved?"Saved; refresh before recording another payment.":(e.message||"Unable to confirm.")+" Retry with the same details if uncertain.",true);
   }finally{busy=false;button.disabled=false;}
  }

@@ -76,6 +76,9 @@
     .card { background:var(--surface); border:1px solid var(--line); border-radius:var(--radius); box-shadow:var(--soft-shadow); }
     .message { display:none; margin:0 0 16px; padding:12px 14px; border:1px solid var(--line); border-radius:12px; font-size:.82rem; }
     .message.show { display:block; }
+    #stockReceipt { margin-bottom:14px; padding:14px; font-size:.9rem; line-height:1.5; }
+    #stockCheck { margin:6px; }
+    #purchaseStatus:not(:empty), #bulkStatus:not(:empty) { padding:12px; border-radius:12px; background:var(--brand-soft); }
     .message.error { color:var(--danger); background:var(--danger-soft); border-color:var(--danger); }
     .message.success { color:var(--success); background:var(--success-soft); border-color:var(--success); }
 
@@ -189,10 +192,11 @@
       .item-actions { grid-template-columns:minmax(0,1fr); }
     }
   </style>
-  <link rel="stylesheet" href="notifications.css">
-<link rel="stylesheet" href="dhaftar-ux.css">
-<link rel="stylesheet" href="dhaftar-sections.css">
-<link rel="stylesheet" href="dhaftar-smart.css">
+  <link rel="stylesheet" href="notifications.css?v=2.1.0">
+<link rel="stylesheet" href="dhaftar-ux.css?v=2.1.0">
+<link rel="stylesheet" href="dhaftar-sections.css?v=2.1.0">
+<link rel="stylesheet" href="dhaftar-smart.css?v=2.1.0">
+<link rel="stylesheet" href="dhaftar-status.css?v=2.1.0">
 </head>
 <body>
   <main class="app-shell">
@@ -212,6 +216,10 @@
       <a class="button primary" href="admin.html">Open Admin sign in</a>
     </section>
 
+    <section id="stockUnavailable" class="card login-card" hidden>
+      <p role="status">Stock could not load. Check your connection and try again.</p>
+      <button class="button" type="button" id="stockRetry">Try again</button>
+    </section>
     <section id="stockApp" hidden>
       <div class="workspace-head">
         <div>
@@ -223,6 +231,10 @@
 
       <div id="message" class="message" role="status" aria-live="polite"></div>
 
+      <div id="stockReceipt" class="card" hidden>
+        <span id="stockReceiptText" role="status"></span>
+        <button class="button" id="stockCheck" type="button" hidden>Check status</button>
+      </div>
       <section class="metrics" aria-label="Stock summary">
         <div class="metric"><span>Buy now</span><strong id="metricBuyNow" class="alert">0</strong></div>
         <div class="metric"><span>Buy soon</span><strong id="metricBuySoon" class="warn">0</strong></div>
@@ -293,7 +305,7 @@
     <div class="dialog-body">
       <div class="dialog-head">
         <div><h2>Record purchase</h2><p id="purchaseItemName"></p></div>
-        <button class="dialog-close" type="button" data-close-dialog="purchaseDialog">×</button>
+        <button class="dialog-close" type="button" aria-label="Close purchase" data-close-dialog="purchaseDialog">×</button>
       </div>
       <form id="purchaseForm">
         <div class="form-grid">
@@ -302,6 +314,7 @@
           <div class="field"><label for="purchaseDate">Purchase date</label><input id="purchaseDate" type="date" required></div>
           <div class="field"><label for="purchaseNote">Note (optional)</label><input id="purchaseNote" maxlength="120" placeholder="Shop, brand, pack size…"></div>
         </div>
+        <p id="purchaseStatus" role="status" aria-live="polite"></p>
         <div class="actions">
           <button class="button primary" type="submit">Save purchase</button>
           <button class="button" type="button" data-close-dialog="purchaseDialog">Cancel</button>
@@ -335,10 +348,12 @@
     <a href="statements.html"><span class="icon">•••</span><span>More</span></a>
   </nav>
 
+  <script src="dhaftar-status.js?v=2.1.0"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="supabase-client.js"></script>
-  <script src="transaction-requests.js"></script>
-  <script src="stock-planning.js"></script>
+  <script src="supabase-client.js?v=2.1.0"></script>
+  <script src="transaction-requests.js?v=2.1.0"></script>
+  <script src="stock-receipts.js?v=2.1.0"></script>
+  <script src="stock-planning.js?v=2.1.0"></script>
   <script>
     const STOCK_CONFIG_MONTH = "2026-01-01";
     const STOCK_PREFIX = "__stock_item__";
@@ -650,6 +665,7 @@
       const live=allStockPurchases.filter(r=>!r.voided_at);
       items=itemRows.filter(r=>!r.archived).map(row=>{const p=pm.get(row.id);return {...normalizeDedicatedItem(row,live),preferredShop:p?.preferred_shop||"",reminderDays:p?.reminder_days??5,manualLow:p?.manual_low===true};}).sort((a,b)=>a.name.localeCompare(b.name));
       phase4Ready=ready;stockStorageMode="dedicated";render();
+      window.DhaftarStatus?.synced("Stock");
     }
     async function loadLegacyItems() {
       const { data,error }=await supabaseClient.from("dhaftar_bills")
@@ -705,14 +721,12 @@
 }
 
     // One UUID per purchase intent. Retrying a timed-out request reuses this UUID.
-    let purchaseSaving = false;
 
     async function addDedicatedPurchase(item,{qty,amountCents,purchasedOn,note,requestId}) {
-      const { error } = await supabaseClient.rpc("dhaftar_record_stock_purchase_v1", {
+      return supabaseClient.rpc("dhaftar_record_stock_purchase_v1", {
         p_request_id:requestId,p_item_id:item.id,p_date:purchasedOn,
         p_quantity:qty,p_amount:amountCents/100,p_note:note || null
       });
-      if (error) throw error;
     }
 
     async function voidDuplicatePurchase(item,cycle,button) {
@@ -924,6 +938,7 @@ note.textContent=activeText + prediction + priceText+(a.estimatedRemaining!==nul
 
     function openPurchase(id) {
       const item=items.find((x)=>x.id===id); if (!item) return;
+      if (!StockReceipts.open("stock-purchase")) return;
       purchaseTargetId=id; const a=itemAnalytics(item);
       el("purchaseItemName").textContent=item.name + " · " + item.unit;
       el("purchaseQty").value=a.latest?.qty || "";
@@ -999,45 +1014,22 @@ note.textContent=activeText + prediction + priceText+(a.estimatedRemaining!==nul
 
     async function recordPurchase(event) {
       event.preventDefault();
-      if (purchaseSaving || StockPlanning.busy()) return;
-      const item=items.find((x)=>x.id===purchaseTargetId); if (!item) return;
+      if (StockReceipts.busy()) return;
+      const item=items.find(x=>x.id===purchaseTargetId);
+      if (!item) return;
       const qty=numberValue(el("purchaseQty").value), amountCents=centsFromInput(el("purchaseAmount").value);
-      const purchasedOn=el("purchaseDate").value;
-      if (!qty || amountCents===null || !purchasedOn) { showMessage("Enter quantity, amount and purchase date.",true); return; }
-      const note=el("purchaseNote").value.trim();
-      if (stockStorageMode !== "dedicated") {
-        showMessage("Safe purchase recording requires the dedicated Stock database. Existing records remain available.",true);
+      const purchasedOn=el("purchaseDate").value, note=el("purchaseNote").value.trim();
+      if (!qty || amountCents===null || !purchasedOn) {
+        el("purchaseStatus").textContent="Enter quantity, amount and purchase date.";
         return;
       }
-      purchaseSaving=true;
-      const saveButton=el("purchaseForm").querySelector('button[type="submit"]');
-      saveButton.disabled=true;
-      saveButton.textContent="Saving purchase…";
-      let request=null, saved=false, prior=true;
-      try {
-        prior=DhaftarRequests.hasPending(currentUser.id,"stock-purchase");
-        request=await DhaftarRequests.begin(currentUser.id,"stock-purchase",[item.id,qty,amountCents,purchasedOn,note]);
-        await addDedicatedPurchase(item,{qty,amountCents,purchasedOn,note,requestId:request.id});
-        saved=true;
-        DhaftarRequests.finish(request);
-        el("purchaseDialog").close();
-        await loadDedicatedItems();
-        showMessage(item.name + " purchase recorded.");
-      } catch (error) {
-        if (!saved && request && !prior && DhaftarRequests.definiteRejection(error)) {
-          try { DhaftarRequests.finish(request); } catch (_) {}
-        }
-        if (saved) {
-          el("purchaseDialog").close();
-          showMessage("Purchase saved. Refresh Stock before recording another purchase.",true);
-        } else {
-          showMessage((error.message || "Could not confirm purchase.") + " Retry with the same details if the result is uncertain.",true);
-        }
-      } finally {
-        purchaseSaving=false;
-        saveButton.disabled=false;
-        saveButton.textContent="Save purchase";
+      if (stockStorageMode !== "dedicated") {
+        el("purchaseStatus").textContent="Safe purchase recording requires the dedicated Stock database.";
+        return;
       }
+      await StockReceipts.save("stock-purchase",[item.id,qty,amountCents,purchasedOn,note],
+        requestId=>addDedicatedPurchase(item,{qty,amountCents,purchasedOn,note,requestId}),
+        item.name + " purchase saved.");
     }
 
     async function recordRunout(event) {
@@ -1093,20 +1085,33 @@ note.textContent=activeText + prediction + priceText+(a.estimatedRemaining!==nul
       el("themeToggle").textContent=document.documentElement.dataset.theme==="dark" ? "☀️" : "🌙";
     }
 
+    let loadingStock=false;
     async function init() {
+      if (loadingStock) return;
+      loadingStock=true;
       setThemeButton();
-      
+      el("stockRetry").disabled=true;
       try {
         const allowed=await verifyAdmin();
-        if (!allowed) { el("unauthorized").hidden=false; return; }
-        el("stockApp").hidden=false; el("bottomNav").hidden=false;
+        if (!allowed) {
+          el("stockUnavailable").hidden=true;
+          el("unauthorized").hidden=false;
+          return;
+        }
         await loadItems();
-      } catch (error) {
-        el("unauthorized").hidden=false;
-        const p=el("unauthorized").querySelector("p");
-        p.textContent="Stock & Restock could not verify administrator access. Open Admin and sign in again.";
+        el("stockUnavailable").hidden=true;
+        el("stockApp").hidden=false;
+        el("bottomNav").hidden=false;
+        if (stockStorageMode==="dedicated") StockReceipts.start();
+      } catch (_) {
+        el("stockUnavailable").hidden=false;
+      } finally {
+        loadingStock=false;
+        el("stockRetry").disabled=false;
       }
     }
+    el("stockRetry").addEventListener("click",init);
+    window.addEventListener("online",()=>{ if (!el("stockUnavailable").hidden) void init(); });
 
     el("themeToggle").addEventListener("click",()=>{
       const next=document.documentElement.dataset.theme==="dark" ? "light" : "dark";
@@ -1122,16 +1127,27 @@ note.textContent=activeText + prediction + priceText+(a.estimatedRemaining!==nul
     document.querySelectorAll("[data-close-dialog]").forEach((button)=>{
       button.addEventListener("click",()=>el(button.dataset.closeDialog).close());
     });
-    StockPlanning.bind({client:supabaseClient,items:()=>items,ready:()=>phase4Ready,user:()=>currentUser?.id,analytics:itemAnalytics,today:localToday,money,displayDate,allPurchases:()=>allStockPurchases,names:()=>stockNames,refresh:loadDedicatedItems,message:showMessage,purchaseBusy:()=>purchaseSaving});
+    StockReceipts.bind({client:supabaseClient,user:()=>currentUser?.id,refresh:loadDedicatedItems});
+    StockPlanning.bind({client:supabaseClient,items:()=>items,ready:()=>phase4Ready,user:()=>currentUser?.id,analytics:itemAnalytics,today:localToday,money,displayDate,allPurchases:()=>allStockPurchases,names:()=>stockNames,refresh:loadDedicatedItems,message:showMessage});
+    if (typeof supabaseClient!=="undefined") {
+      supabaseClient.auth.onAuthStateChange((event,session)=>{
+        if (currentUser && (event==="SIGNED_OUT" || session?.user?.id && session.user.id!==currentUser.id)) {
+          currentUser=null;
+          el("stockApp").hidden=true;
+          for (const dialog of document.querySelectorAll("dialog[open]")) dialog.close();
+          location.reload();
+        }
+      });
+    }
     init();
   </script>
-  <script src="notifications.js"></script>
+  <script src="notifications.js?v=2.1.0"></script>
   <script>if(typeof supabaseClient!=="undefined")DhaftarNotifications.bind(supabaseClient);</script>
-<script src="dhaftar-ux.js"></script>
+<script src="dhaftar-ux.js?v=2.1.0"></script>
 <script>DhaftarUX.init();</script>
-<script src="dhaftar-sections.js"></script>
+<script src="dhaftar-sections.js?v=2.1.0"></script>
 <script>DhaftarSections.init();</script>
-<script src="dhaftar-smart.js"></script>
+<script src="dhaftar-smart.js?v=2.1.0"></script>
 <script>DhaftarSmart.bind(supabaseClient);</script>
 </body>
 </html>

@@ -14,6 +14,7 @@ const supabaseClient =
     SUPABASE_URL,
     SUPABASE_PUBLISHABLE_KEY,
     {
+      ...(window.DhaftarStatus ? { global: { fetch: window.DhaftarStatus.apiFetch } } : {}),
       auth: {
         persistSession: true,
         autoRefreshToken: true,

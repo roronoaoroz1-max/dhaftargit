@@ -1406,10 +1406,11 @@
     .goal-panel .goal-secondary { border:1px solid var(--line); border-radius:10px; background:var(--surface); color:var(--ink); padding:8px 12px; cursor:pointer; }
     .goal-panel button[type="submit"] { background:var(--brand-dark); color:var(--canvas); }
   </style>
-  <link rel="stylesheet" href="notifications.css">
-<link rel="stylesheet" href="dhaftar-ux.css">
-<link rel="stylesheet" href="dhaftar-sections.css">
-<link rel="stylesheet" href="dhaftar-smart.css">
+  <link rel="stylesheet" href="notifications.css?v=2.1.0">
+<link rel="stylesheet" href="dhaftar-ux.css?v=2.1.0">
+<link rel="stylesheet" href="dhaftar-sections.css?v=2.1.0">
+<link rel="stylesheet" href="dhaftar-smart.css?v=2.1.0">
+<link rel="stylesheet" href="dhaftar-status.css?v=2.1.0">
 </head>
 
 <body>
@@ -2644,12 +2645,13 @@
     </section>
   </main>
 
+  <script src="dhaftar-status.js?v=2.1.0"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="supabase-client.js"></script>
-  <script src="transaction-requests.js"></script>
-  <script src="amanah-goals.js"></script>
-<script src="mal-savings.js"></script>
-  <script src="personal-assets.js"></script>
+  <script src="supabase-client.js?v=2.1.0"></script>
+  <script src="transaction-requests.js?v=2.1.0"></script>
+  <script src="amanah-goals.js?v=2.1.0"></script>
+<script src="mal-savings.js?v=2.1.0"></script>
+  <script src="personal-assets.js?v=2.1.0"></script>
 
   <script>
     let currentUser = null;
@@ -4270,27 +4272,21 @@
       savingsSubmitPending = true;
       const button = document.getElementById("personalSavingsSubmit");
       button.disabled = true;
-      let request = null, saved = false, wasPending = true;
+      let saved = false;
       status.textContent = "Saving…";
       try {
-        wasPending = DhaftarRequests.hasPending(currentUser.id,"personal-savings");
-        request = await DhaftarRequests.begin(currentUser.id,"personal-savings",[date,type,cents,note]);
-        const { error } = await supabaseClient.rpc("dhaftar_record_savings_v1",{
-          p_request_id:request.id,p_date:date,p_type:type,p_amount:amount,p_note:note || null
-        });
-        if (error) throw error;
+        await DhaftarRequests.submit(currentUser.id,"personal-savings",[date,type,cents,note],
+          id => supabaseClient.rpc("dhaftar_record_savings_v1",{
+            p_request_id:id,p_date:date,p_type:type,p_amount:amount,p_note:note || null
+          }));
         saved = true;
         window.DhaftarSmart?.saved("personalSavingsForm");
-        DhaftarRequests.finish(request);
         document.getElementById("personalSavingsAmount").value = "";
         document.getElementById("personalSavingsNote").value = "";
         status.textContent = "Saved. Refreshing balances…";
         await loadData();
         status.textContent = "Savings transaction saved successfully.";
       } catch (error) {
-        if (!saved && request && !wasPending && DhaftarRequests.definiteRejection(error)) {
-          try { DhaftarRequests.finish(request); } catch (_) {}
-        }
         status.textContent = saved ? "Savings saved. Reload to refresh balances before making another transaction." :
           (error.message || "Could not confirm savings.") + " Retry with the same details if the result is uncertain.";
       } finally {
@@ -5146,24 +5142,18 @@
       accountTransactionSaving=true;
       const button=document.getElementById("transactionButton");
       setButtonLoading(button,true,"Adding…");
-      let request=null,saved=false,wasPending=true;
+      let saved = false;
       try {
         const userId=currentUser.id;
-        wasPending=DhaftarRequests.hasPending(userId,"account-transaction");
-        request=await DhaftarRequests.begin(userId,"account-transaction",payload);
-        const {error}=await supabaseClient.rpc("dhaftar_record_account_transaction_v1",{p_request_id:request.id,...payload});
-        if(error)throw error;
+        await DhaftarRequests.submit(userId,"account-transaction",payload,
+          id => supabaseClient.rpc("dhaftar_record_account_transaction_v1",{p_request_id:id,...payload}));
         saved=true;
-        DhaftarRequests.finish(request);
         event.target.reset();
         document.getElementById("transactionDate").value=localToday();
         document.getElementById("transactionType").value="deposit";
         await loadData();
         showMessage("Account transaction added successfully.");
       } catch(error) {
-        if(!saved&&request&&!wasPending&&DhaftarRequests.definiteRejection(error)) {
-          try {DhaftarRequests.finish(request);}catch(_){}
-        }
         showMessage(saved?"Account transaction saved. Refresh balances before entering another.":(error.message||"Could not confirm transaction.")+" Retry with the same details if uncertain.",true);
       } finally {accountTransactionSaving=false;setButtonLoading(button,false,"Adding…");}
     }
@@ -5394,25 +5384,19 @@
       repaymentElement("repaymentFields").disabled=true;
       const button=repaymentElement("repaymentButton");
       setButtonLoading(button,true,"Adding…");syncRepaymentQuickButton();showMessage("");
-      let request=null,saved=false,wasPending=true;
+      let saved = false;
       try {
-        wasPending=DhaftarRequests.hasPending(userId,"loan-repayment");
-        request=await DhaftarRequests.begin(userId,"loan-repayment",payload);
-        // The server locks the relevant loans and calculates the allocation using fresh balances.
-        // A retry checks its receipt before validating outstanding amounts again.
-        const {error}=await supabaseClient.rpc("dhaftar_record_group_repayment_v1",{p_request_id:request.id,...payload});
-        if(error)throw error;
+        await DhaftarRequests.submit(userId,"loan-repayment",payload,
+          // The server locks the relevant loans and calculates the allocation using fresh balances.
+          // A retry checks its receipt before validating outstanding amounts again.
+          id => supabaseClient.rpc("dhaftar_record_group_repayment_v1",{p_request_id:id,...payload}));
         saved=true;
-        DhaftarRequests.finish(request);
         if(epoch!==state.epoch||currentUser?.id!==userId)return;
         event.target.reset();repaymentElement("repaymentDate").value=quickToday();
         state.autoFilled=null;
         await loadData();
         showMessage("Repayment saved successfully. Allocated to outstanding loans oldest first.");
       } catch(error) {
-        if(!saved&&request&&!wasPending&&DhaftarRequests.definiteRejection(error)) {
-          try {DhaftarRequests.finish(request);}catch(_){}
-        }
         if(epoch===state.epoch&&currentUser?.id===userId) {
           showMessage(saved?"Repayment saved. Refresh to update balances.":(error.message||"Could not confirm repayment.")+" Retry with the same details if uncertain.",true);
         }
@@ -5633,13 +5617,13 @@
       }
     );
   </script>
-  <script src="notifications.js"></script>
+  <script src="notifications.js?v=2.1.0"></script>
   <script>if(typeof supabaseClient!=="undefined")DhaftarNotifications.bind(supabaseClient);</script>
-<script src="dhaftar-ux.js"></script>
+<script src="dhaftar-ux.js?v=2.1.0"></script>
 <script>DhaftarUX.init();</script>
-<script src="dhaftar-sections.js"></script>
+<script src="dhaftar-sections.js?v=2.1.0"></script>
 <script>DhaftarSections.init();</script>
-<script src="dhaftar-smart.js"></script>
+<script src="dhaftar-smart.js?v=2.1.0"></script>
 <script>DhaftarSmart.bind(supabaseClient);</script>
 </body>
 </html>

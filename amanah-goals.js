@@ -71,19 +71,15 @@
   const userId=cfg.getUserId();
   if(!userId||busy.has(scope))return;
   busy.add(scope);const button=form.querySelector("button[type=submit]");button.disabled=true;
-  let request=null,saved=false,prior=true;
+  let saved=false;
   try{
    if(!data)throw Error("Refresh Amanah before saving.");
-   prior=root.DhaftarRequests.hasPending(userId,scope);
-   request=await root.DhaftarRequests.begin(userId,scope,payload);
-   const r=await cfg.client.rpc(rpc,{p_id:request.id,...payload});
-   if(r.error)throw r.error;
-   saved=true;root.DhaftarRequests.finish(request);
+   await root.DhaftarRequests.submit(userId,scope,payload,id => cfg.client.rpc(rpc,{p_id:id,...payload}));
+   saved=true;
    if(cfg.getUserId()!==userId)return;
    reset();status(statusId,"Saved. Refreshing…");await cfg.refreshAll();
    status(statusId,data?"Saved successfully.":"Saved. Reload to refresh the dashboard.",!data);
   }catch(e){
-   if(!saved&&request&&!prior&&root.DhaftarRequests.definiteRejection(e)){try{root.DhaftarRequests.finish(request);}catch(_){}}
    if(cfg.getUserId()===userId)status(statusId,saved?"Saved. Reload to refresh before another entry.":(e.message||"Unable to confirm.")+" If uncertain, retry with the same details.",true);
   }finally{busy.delete(scope);button.disabled=false;}
  }

@@ -2037,10 +2037,11 @@
       color: var(--brand);
     }
   </style>
-  <link rel="stylesheet" href="notifications.css">
-<link rel="stylesheet" href="dhaftar-ux.css">
-<link rel="stylesheet" href="dhaftar-sections.css">
-<link rel="stylesheet" href="dhaftar-smart.css">
+  <link rel="stylesheet" href="notifications.css?v=2.1.0">
+<link rel="stylesheet" href="dhaftar-ux.css?v=2.1.0">
+<link rel="stylesheet" href="dhaftar-sections.css?v=2.1.0">
+<link rel="stylesheet" href="dhaftar-smart.css?v=2.1.0">
+<link rel="stylesheet" href="dhaftar-status.css?v=2.1.0">
 </head>
 
 <body>
@@ -3042,12 +3043,13 @@
   </dialog>
 
   <!-- Supabase browser library -->
+  <script src="dhaftar-status.js?v=2.1.0"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
   <!-- Your project URL and publishable key -->
-  <script src="supabase-client.js"></script>
-  <script src="transaction-requests.js"></script>
-  <script src="recurring-payments.js"></script>
+  <script src="supabase-client.js?v=2.1.0"></script>
+  <script src="transaction-requests.js?v=2.1.0"></script>
+  <script src="recurring-payments.js?v=2.1.0"></script>
 
   <script>
     const MONTHS = [
@@ -3751,7 +3753,7 @@
       setButtonLoading(button, true, "Adding…");
       syncHouseholdQuickButtons();
       showMessage("");
-      let saved = false, request = null;
+      let saved = false;
       try {
         // An unchanged shortcut amount is rechecked before the insert.
         if (!pendingPayment && state.autoFilled?.month === month && state.autoFilled.cents === cents) {
@@ -3768,15 +3770,13 @@
           }
         }
         if (epoch !== state.epoch || currentUser?.id !== userId) return;
-        request = await DhaftarRequests.begin(userId,"household-payment",[payload.payer_name,payload.payment_date,month,cents,payload.note]);
-        const { error } = await supabaseClient.rpc("dhaftar_record_household_payment_v1",{
-          p_request_id:request.id,p_payer:payload.payer_name,p_date:payload.payment_date,
-          p_month:month,p_amount:payload.amount,p_note:payload.note
-        });
-        if (error) throw error;
+        await DhaftarRequests.submit(userId,"household-payment",[payload.payer_name,payload.payment_date,month,cents,payload.note],
+          id => supabaseClient.rpc("dhaftar_record_household_payment_v1",{
+            p_request_id:id,p_payer:payload.payer_name,p_date:payload.payment_date,
+            p_month:month,p_amount:payload.amount,p_note:payload.note
+          }));
         saved = true;
         window.DhaftarSmart?.saved("paymentForm",userId);
-        DhaftarRequests.finish(request);
         if (epoch !== state.epoch || currentUser?.id !== userId) return;
         amountInput.value = "";
         paymentElement("paymentNote").value = "";
@@ -3790,9 +3790,6 @@
           typeof loadOutstandingCenter === "function" ? loadOutstandingCenter() : Promise.resolve()
         ]);
       } catch (error) {
-        if (!saved && request && !pendingPayment && DhaftarRequests.definiteRejection(error)) {
-          try { DhaftarRequests.finish(request); } catch (_) {}
-        }
         if (epoch === state.epoch && currentUser?.id === userId) {
           showMessage(saved ? "Payment saved. Refresh the page to update the balances." : (error.message || "Payment could not be confirmed.") + " Retry with the original details if the result is uncertain.", true);
         }
@@ -5082,16 +5079,16 @@
       const payer=householdPaymentCode(paymentElement("oldPayer").value),date=paymentElement("oldDate").value,month=paymentMonthDate(paymentElement("oldMonth").value),cents=quickMoneyCents(paymentElement("oldAmount").value),note=paymentElement("oldNote").value.trim();
       const status=paymentElement("oldStatus");if(!(cents>0)||!date){status.textContent="Enter valid repayment details.";return;}
       if(!confirm("Record "+formatMVR(cents/100)+" as OLD household repayment?"))return;
-      oldSaving=true;paymentElement("oldSave").disabled=true;let request=null,prior=true,saved=false;
+      oldSaving=true;paymentElement("oldSave").disabled=true;let saved=false;
       try{
-        prior=DhaftarRequests.hasPending(user,"old-household-payment");
-        request=await DhaftarRequests.begin(user,"old-household-payment",[payer,date,month,cents,note]);
-        if(currentUser?.id!==user)return;
-        const result=await supabaseClient.rpc("dhaftar_record_old_household_payment",{p_id:request.id,p_payer:payer,p_date:date,p_month:month,p_amount:cents/100,p_note:note});
-        if(result.error)throw result.error;saved=true;DhaftarRequests.finish(request);
+        await DhaftarRequests.submit(user,"old-household-payment",[payer,date,month,cents,note],id=>{
+          if(currentUser?.id!==user)throw Error("Account changed.");
+          return supabaseClient.rpc("dhaftar_record_old_household_payment",{p_id:id,p_payer:payer,p_date:date,p_month:month,p_amount:cents/100,p_note:note});
+        });
+        saved=true;
         if(currentUser?.id!==user)return;
         paymentElement("oldAmount").value="";paymentElement("oldNote").value="";status.textContent="Old household repayment recorded.";await loadOldHouseholdHistory();
-      }catch(e){if(!saved&&request&&!prior&&DhaftarRequests.definiteRejection(e))DhaftarRequests.finish(request);if(currentUser?.id===user)status.textContent=saved?"Saved; refresh history.":paymentFeatureError(e)+" If uncertain, retry the same details.";}
+      }catch(e){if(currentUser?.id===user)status.textContent=saved?"Saved; refresh history.":paymentFeatureError(e)+" If uncertain, retry the same details.";}
       finally{oldSaving=false;paymentElement("oldSave").disabled=false;}
     });
     paymentElement("moveOldPayment").addEventListener("click",async ()=>{
@@ -7379,13 +7376,13 @@
       renderAdminHome();
     }
   </script>
-  <script src="notifications.js"></script>
+  <script src="notifications.js?v=2.1.0"></script>
   <script>if(typeof supabaseClient!=="undefined")DhaftarNotifications.bind(supabaseClient);</script>
-<script src="dhaftar-ux.js"></script>
+<script src="dhaftar-ux.js?v=2.1.0"></script>
 <script>DhaftarUX.init();</script>
-<script src="dhaftar-sections.js"></script>
+<script src="dhaftar-sections.js?v=2.1.0"></script>
 <script>DhaftarSections.init();</script>
-<script src="dhaftar-smart.js"></script>
+<script src="dhaftar-smart.js?v=2.1.0"></script>
 <script>DhaftarSmart.bind(supabaseClient);</script>
 </body>
 </html>

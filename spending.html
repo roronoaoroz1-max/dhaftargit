@@ -119,10 +119,11 @@
       .history-row{grid-template-columns:1fr auto}
     }
   </style>
-  <link rel="stylesheet" href="notifications.css">
-<link rel="stylesheet" href="dhaftar-ux.css">
-<link rel="stylesheet" href="dhaftar-sections.css">
-<link rel="stylesheet" href="dhaftar-smart.css">
+  <link rel="stylesheet" href="notifications.css?v=2.1.0">
+<link rel="stylesheet" href="dhaftar-ux.css?v=2.1.0">
+<link rel="stylesheet" href="dhaftar-sections.css?v=2.1.0">
+<link rel="stylesheet" href="dhaftar-smart.css?v=2.1.0">
+<link rel="stylesheet" href="dhaftar-status.css?v=2.1.0">
 </head>
 <body>
 <div class="wrap">
@@ -264,9 +265,10 @@
   <a href="statements.html"><span class="icon">•••</span><span>More</span></a>
 </nav>
 
+<script src="dhaftar-status.js?v=2.1.0"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="supabase-client.js"></script>
-<script src="transaction-requests.js"></script>
+<script src="supabase-client.js?v=2.1.0"></script>
+<script src="transaction-requests.js?v=2.1.0"></script>
 <script>
   const ENJOYMENT_CATEGORIES=["Eating out","Takeaway","Café / dessert","Entertainment","Outing","Special food","Other"];
   const MEDICAL_CATEGORIES=["Consultation","Injection / procedure","Lab / diagnostics","Pharmacy","Hospital / treatment","Transport","Other"];
@@ -483,21 +485,15 @@
     };
     const userId=currentUser.id,form=el("entryForm"),button=form.querySelector('button[type="submit"]');
     entrySaving=true;button.disabled=true;button.textContent="Saving…";
-    let request=null,saved=false,wasPending=true;
+    let saved = false;
     try{
-      wasPending=DhaftarRequests.hasPending(userId,"spending-entry");
-      request=await DhaftarRequests.begin(userId,"spending-entry",payload);
-      const {error}=await supabaseClient.rpc("dhaftar_record_spending_v1",{p_request_id:request.id,...payload});
-      if(error)throw error;
+      await DhaftarRequests.submit(userId,"spending-entry",payload,
+        id => supabaseClient.rpc("dhaftar_record_spending_v1",{p_request_id:id,...payload}));
       saved=true;
       window.DhaftarSmart?.saved("entryForm",userId);
-      DhaftarRequests.finish(request);
       form.reset();el("expenseDate").value=localToday();setMode(payload.p_type);
       await loadEntries();showMessage("Expense saved.");
     }catch(error){
-      if(!saved&&request&&!wasPending&&DhaftarRequests.definiteRejection(error)){
-        try{DhaftarRequests.finish(request);}catch(_){}
-      }
       showMessage(saved?"Expense saved. Refresh before entering another expense.":(error.message||"Could not confirm expense.")+" Retry with the original details if uncertain.",true);
     }finally{
       entrySaving=false;button.disabled=false;button.textContent="Save expense";
@@ -558,13 +554,13 @@
   document.documentElement.dataset.theme=localStorage.getItem("dhaftar-theme")||"dark";
   init();
 </script>
-  <script src="notifications.js"></script>
+  <script src="notifications.js?v=2.1.0"></script>
   <script>if(typeof supabaseClient!=="undefined")DhaftarNotifications.bind(supabaseClient);</script>
-<script src="dhaftar-ux.js"></script>
+<script src="dhaftar-ux.js?v=2.1.0"></script>
 <script>DhaftarUX.init();</script>
-<script src="dhaftar-sections.js"></script>
+<script src="dhaftar-sections.js?v=2.1.0"></script>
 <script>DhaftarSections.init();</script>
-<script src="dhaftar-smart.js"></script>
+<script src="dhaftar-smart.js?v=2.1.0"></script>
 <script>DhaftarSmart.bind(supabaseClient);</script>
 </body>
 </html>

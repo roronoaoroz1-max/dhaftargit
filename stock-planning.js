@@ -3,7 +3,7 @@
  "use strict";
  const el=id=>document.getElementById(id);
  const node=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=String(text);if(cls)n.className=cls;return n;};
- let cfg=null,target=null,saving=false,preferenceSaving=false;
+ let cfg=null,target=null,preferenceSaving=false;
  function forecast(item,a,horizon){
   const due=item.manualLow||a.statusKey==="buy-now"?0:a.daysLeft;
   if(due===null||!Number.isFinite(due)||due>horizon)return null;
@@ -13,7 +13,7 @@
  }
  function render(){
   if(!cfg)return;
-  el("openBulkPurchase").disabled=!cfg.ready()||saving;
+  el("openBulkPurchase").disabled=!cfg.ready();
   const horizon=Number(el("forecastHorizon").value);
   const all=cfg.items().map(item=>({item,a:cfg.analytics(item)}));
   const rows=all.map(x=>forecast(x.item,x.a,horizon)).filter(Boolean).sort((a,b)=>a.due-b.due||a.item.name.localeCompare(b.item.name));
@@ -48,19 +48,19 @@
   el("bulkTotal").textContent="Total: "+cfg.money(cents);
  }
  function addLine(){
-  if(saving||el("bulkLines").children.length>=50)return;
+  if(root.StockReceipts.busy()||el("bulkLines").children.length>=50)return;
   const row=node("div",undefined,"form-grid");row.style.margin="12px 0";
   const select=node("select");select.required=true;select.dataset.field="item";select.setAttribute("aria-label","Stock item");
   const blank=node("option","Choose item");blank.value="";select.append(blank);
   for(const item of cfg.items()){const o=node("option",item.name+" · "+item.unit);o.value=item.id;select.append(o);}
   const input=(type,field,placeholder,step,min)=>{const n=node("input");n.type=type;n.dataset.field=field;n.placeholder=placeholder;n.setAttribute("aria-label",placeholder);if(step)n.step=step;if(min!==undefined)n.min=min;return n;};
   const qty=input("number","quantity","Quantity","0.001","0.001"),amount=input("number","amount","Amount (MVR)","0.01","0"),note=input("text","note","Note (optional)");qty.required=amount.required=true;note.maxLength=120;
-  const remove=node("button","Remove","button");remove.type="button";remove.addEventListener("click",()=>{if(!saving){row.remove();updateTotal();}});
+  const remove=node("button","Remove","button");remove.type="button";remove.addEventListener("click",()=>{if(!root.StockReceipts.busy()){row.remove();updateTotal();}});
   select.addEventListener("change",()=>{const item=cfg.items().find(x=>x.id===select.value);if(item&&!qty.value)qty.value=cfg.analytics(item).latest?.qty||"";});
   amount.addEventListener("input",updateTotal);row.append(select,qty,amount,note,remove);el("bulkLines").append(row);
  }
  function openBulk(){
-  if(!cfg.ready()||saving)return;
+  if(!cfg.ready()||!root.StockReceipts.open("stock-batch"))return;
   if(!el("bulkLines").children.length){el("bulkDate").value=cfg.today();addLine();}
   el("bulkDate").max=cfg.today();updateTotal();el("stockBulkDialog").showModal();
  }
@@ -70,7 +70,7 @@
   return Number.isSafeInteger(scaled)&&scaled<1e14&&(positive?scaled>0:scaled>=0)?n:null;
  }
  async function recordBulk(e){
-  e.preventDefault();if(saving||cfg.purchaseBusy()||!cfg.ready()||!cfg.user())return;
+  e.preventDefault();if(root.StockReceipts.busy()||!cfg.ready()||!cfg.user())return;
   const date=el("bulkDate").value,shop=el("bulkShop").value.trim()||null,lines=[];
   for(const row of el("bulkLines").children){
    const read=k=>row.querySelector('[data-field="'+k+'"]').value;
@@ -80,21 +80,12 @@
   }
   if(!date||date>cfg.today()||!lines.length||new Set(lines.map(x=>x.item_id)).size!==lines.length){el("bulkStatus").textContent="Use a valid date and one line per distinct item.";return;}
   lines.sort((a,b)=>a.item_id.localeCompare(b.item_id));const payload={p_date:date,p_shop:shop,p_lines:lines};
-  saving=true;const b=e.currentTarget.querySelector('button[type="submit"]');b.disabled=true;let request=null,prior=true,saved=false;
-  try{
-   prior=root.DhaftarRequests.hasPending(cfg.user(),"stock-batch");
-   request=await root.DhaftarRequests.begin(cfg.user(),"stock-batch",payload);
-   const r=await cfg.client.rpc("dhaftar_record_stock_batch_v4",{p_id:request.id,...payload});if(r.error)throw r.error;
-   saved=true;el("stockBulkDialog").close();el("bulkLines").replaceChildren();el("bulkShop").value="";el("bulkStatus").textContent="";
-   root.DhaftarRequests.finish(request);await cfg.refresh();cfg.message("All "+lines.length+" purchases recorded.");
-  }catch(err){
-   if(!saved&&request&&!prior&&root.DhaftarRequests.definiteRejection(err)){try{root.DhaftarRequests.finish(request);}catch(_){}}
-   el("bulkStatus").textContent=(err.message||"Unable to confirm batch.")+" Retry with the same details if uncertain.";
-   if(saved)cfg.message("Batch saved; refresh Stock before another entry.",true);
-  }finally{saving=false;b.disabled=false;render();}
+  await root.StockReceipts.save("stock-batch",payload,
+    id=>cfg.client.rpc("dhaftar_record_stock_batch_v4",{p_id:id,...payload}),
+    "All "+lines.length+" purchases saved.");
  }
  function bind(options){
   cfg=options;el("forecastHorizon").addEventListener("change",render);el("openBulkPurchase").addEventListener("click",openBulk);el("addBulkLine").addEventListener("click",addLine);el("stockBulkForm").addEventListener("submit",recordBulk);el("stockPreferencesForm").addEventListener("submit",savePreferences);
  }
- root.StockPlanning=Object.freeze({bind,render,openPreferences,busy:()=>saving,forecast,validDecimal});
+ root.StockPlanning=Object.freeze({bind,render,openPreferences,forecast,validDecimal});
 })(globalThis);

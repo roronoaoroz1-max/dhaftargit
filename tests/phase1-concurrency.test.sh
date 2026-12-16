@@ -41,3 +41,16 @@ psqlq "insert into public.people(id,name) values('20000000-0000-4000-8000-000000
 run_pair "select public.dhaftar_record_group_repayment_v1('20000000-0000-4000-8000-000000000010','20000000-0000-4000-8000-000000000007','20000000-0000-4000-8000-000000000008','MVR','2026-01-02',80,null,null)" "select public.dhaftar_record_group_repayment_v1('20000000-0000-4000-8000-000000000011','20000000-0000-4000-8000-000000000007','20000000-0000-4000-8000-000000000008','MVR','2026-01-02',80,null,null)" one
 assert_sql "select count(*)=1 and sum(amount)=80 from public.loan_payments"
 echo "PASS: concurrent savings retries, competing withdrawals, household retries, stock retries and competing repayments"
+
+# Older phase jobs run this script before the stock review migration.
+if [[ "$(psqlq "select to_regprocedure('public.dhaftar_checked_stock_v2(uuid,date,jsonb,boolean,text,uuid[])') is not null" | tail -n 1)" == t ]]; then
+  item="20000000-0000-4000-8000-000000000012"
+  psqlq "insert into public.stock_items(id,name,unit) values('$item','Review race','pcs')" >/dev/null
+  lines="'[{\"item_id\":\"$item\",\"quantity\":2,\"amount\":30}]'::jsonb"
+  run_pair "select public.dhaftar_checked_stock_v2(gen_random_uuid(),current_date,$lines,false,null)" \
+           "select public.dhaftar_checked_stock_v2(gen_random_uuid(),current_date,$lines,true,null)" both
+  assert_sql "select count(*)=1 from public.stock_purchases where stock_item_id='$item'"
+  grep -q '"matches"' "$tmp/left" "$tmp/right"
+  grep -q '"receipt"' "$tmp/left" "$tmp/right"
+  echo 'PASS: simultaneous single and bulk requests produced one purchase and one warning'
+fi

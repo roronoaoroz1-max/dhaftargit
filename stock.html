@@ -76,6 +76,16 @@
     .card { background:var(--surface); border:1px solid var(--line); border-radius:var(--radius); box-shadow:var(--soft-shadow); }
     .message { display:none; margin:0 0 16px; padding:12px 14px; border:1px solid var(--line); border-radius:12px; font-size:.82rem; }
     .message.show { display:block; }
+    #reviewPanel {padding:14px 16px;margin:0 0 16px;font-size:.9rem;border-color:var(--warning)}
+    #reviewHeading {cursor:pointer;color:var(--warning);font-weight:800}
+    .review-group {margin-top:16px;overflow-wrap:anywhere}
+    .review-row {display:grid;gap:8px;border:1px solid var(--line);border-radius:14px;padding:12px;margin:10px 0;overflow-wrap:anywhere;background:var(--surface-soft)}
+    .review-row .button {justify-self:start}
+    .review-row small {font-size:.8rem;line-height:1.55;color:var(--muted)}
+    #undoFields {border:0;padding:0;margin:0;min-width:0}
+    #undoTitle {font-weight:800;font-size:1.15rem}
+    #undoDialog p,#matchDialog p {line-height:1.45;font-size:.9rem}
+    #undoDialog .actions,#matchDialog .actions {display:grid;grid-template-columns:1fr;gap:8px;margin-top:16px}
     #stockReceipt { margin-bottom:14px; padding:14px; font-size:.9rem; line-height:1.5; }
     #stockCheck { margin:6px; }
     #purchaseStatus:not(:empty), #bulkStatus:not(:empty) { padding:12px; border-radius:12px; background:var(--brand-soft); }
@@ -192,11 +202,11 @@
       .item-actions { grid-template-columns:minmax(0,1fr); }
     }
   </style>
-  <link rel="stylesheet" href="notifications.css?v=2.1.0">
-<link rel="stylesheet" href="dhaftar-ux.css?v=2.1.0">
-<link rel="stylesheet" href="dhaftar-sections.css?v=2.1.0">
-<link rel="stylesheet" href="dhaftar-smart.css?v=2.1.0">
-<link rel="stylesheet" href="dhaftar-status.css?v=2.1.0">
+  <link rel="stylesheet" href="notifications.css?v=2.2.0">
+<link rel="stylesheet" href="dhaftar-ux.css?v=2.2.0">
+<link rel="stylesheet" href="dhaftar-sections.css?v=2.2.0">
+<link rel="stylesheet" href="dhaftar-smart.css?v=2.2.0">
+<link rel="stylesheet" href="dhaftar-status.css?v=2.2.0">
 </head>
 <body>
   <main class="app-shell">
@@ -235,6 +245,11 @@
         <span id="stockReceiptText" role="status"></span>
         <button class="button" id="stockCheck" type="button" hidden>Check status</button>
       </div>
+      <details id="reviewPanel" class="card" hidden>
+        <summary id="reviewHeading">Possible duplicates</summary>
+        <p>These entries have the same item, purchase date, quantity and amount. Keep both if they were separate purchases.</p>
+        <div id="reviewList"></div>
+      </details>
       <section class="metrics" aria-label="Stock summary">
         <div class="metric"><span>Buy now</span><strong id="metricBuyNow" class="alert">0</strong></div>
         <div class="metric"><span>Buy soon</span><strong id="metricBuySoon" class="warn">0</strong></div>
@@ -301,6 +316,42 @@
 
   <dialog id="stockBulkDialog"><div class="dialog-body"><h2>Bulk purchase</h2><form id="stockBulkForm"><div class="form-grid"><div class="field"><label for="bulkDate">Date</label><input id="bulkDate" type="date" required></div><div class="field"><label for="bulkShop">Shop</label><input id="bulkShop" maxlength="100"></div></div><p>One line per item (up to 50).</p><div id="bulkLines"></div><p id="bulkTotal"></p><p id="bulkStatus" role="status"></p><div class="actions"><button class="button" type="button" id="addBulkLine">Add item</button><button class="button primary" type="submit">Save all purchases</button><button class="button" type="button" data-close-dialog="stockBulkDialog">Cancel</button></div></form></div></dialog>
   <dialog id="stockPreferencesDialog"><div class="dialog-body"><h2>Restock preferences</h2><form id="stockPreferencesForm"><p id="stockPreferencesName"></p><div class="form-grid"><div class="field"><label for="preferredShop">Preferred shop</label><input id="preferredShop" maxlength="100"></div><div class="field"><label for="restockReminder">Reminder days before estimated restock</label><input id="restockReminder" type="number" min="0" max="30" required></div><div class="field"><label><input type="checkbox" id="manualLow"> Mark running low</label></div></div><p id="preferencesStatus" role="status"></p><div class="actions"><button class="button primary" type="submit">Save preferences</button><button class="button" type="button" data-close-dialog="stockPreferencesDialog">Cancel</button></div></form></div></dialog>
+  <dialog id="matchDialog" aria-labelledby="matchTitle">
+    <form class="dialog-body" method="dialog">
+      <h2 id="matchTitle">Possible duplicate</h2>
+      <p id="matchExplain"></p>
+      <div id="matchList"></div>
+      <div class="actions">
+        <button type="submit" class="button primary" value="back" id="matchBack" autofocus>Go back</button>
+        <button type="submit" class="button" value="confirm" id="matchProceed">Save as a separate purchase</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="lastDialog" aria-labelledby="lastTitle">
+    <form class="dialog-body" method="dialog">
+      <h2 id="lastTitle">Review saved purchases</h2>
+      <div id="lastLines"></div>
+      <button class="button" autofocus>Close</button>
+    </form>
+  </dialog>
+  <dialog id="undoDialog" aria-labelledby="undoTitle">
+    <form class="dialog-body" id="undoForm">
+      <fieldset id="undoFields">
+        <legend id="undoTitle">Void this purchase?</legend>
+        <div id="undoInfo"></div>
+        <p>Only the selected entry will be excluded from spending and restock estimates. The original entry and reason will stay in voided history.</p>
+        <div class="field">
+          <label for="undoReason">Reason for correction</label>
+          <input id="undoReason" minlength="3" maxlength="500" required>
+        </div>
+        <p id="undoStatus" role="status"></p>
+        <div class="actions">
+          <button class="button" type="button" id="undoCancel" autofocus>Cancel</button>
+          <button class="button danger" type="submit" id="undoConfirm">Void this purchase</button>
+        </div>
+      </fieldset>
+    </form>
+  </dialog>
   <dialog id="purchaseDialog">
     <div class="dialog-body">
       <div class="dialog-head">
@@ -348,12 +399,13 @@
     <a href="statements.html"><span class="icon">•••</span><span>More</span></a>
   </nav>
 
-  <script src="dhaftar-status.js?v=2.1.0"></script>
+  <script src="dhaftar-status.js?v=2.2.0"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="supabase-client.js?v=2.1.0"></script>
-  <script src="transaction-requests.js?v=2.1.0"></script>
-  <script src="stock-receipts.js?v=2.1.0"></script>
-  <script src="stock-planning.js?v=2.1.0"></script>
+  <script src="supabase-client.js?v=2.2.0"></script>
+  <script src="transaction-requests.js?v=2.2.0"></script>
+  <script src="stock-review.js?v=2.2.0"></script>
+  <script src="stock-receipts.js?v=2.2.0"></script>
+  <script src="stock-planning.js?v=2.2.0"></script>
   <script>
     const STOCK_CONFIG_MONTH = "2026-01-01";
     const STOCK_PREFIX = "__stock_item__";
@@ -363,6 +415,7 @@
     let stockStorageMode = "checking";
     let items = [];
     let phase4Ready=false, allStockPurchases=[], stockNames=new Map(), preferenceTarget=null, bulkSaving=false, preferenceSaving=false, stockLoadGeneration=0;
+    let reviewItems=new Map();
     let purchaseTargetId = null;
     let runoutTargetId = null;
 
@@ -660,6 +713,7 @@
       try{[prefs,shops]=await Promise.all([stockReadAll("dhaftar_stock_preferences_v4","*","item_id"),stockReadAll("dhaftar_stock_purchase_shops_v4","*","purchase_id")]);ready=true;}catch(e){console.warn("Stock planning settings unavailable");}
       if(token!==stockLoadGeneration)return;
       const pm=new Map(prefs.map(r=>[r.item_id,r])),sm=new Map(shops.map(r=>[r.purchase_id,r.shop]));
+      reviewItems=new Map(itemRows.map(r=>[r.id,{name:r.name,unit:r.unit}]));
       stockNames=new Map(itemRows.map(r=>[r.id,r.name]));
       allStockPurchases=purchaseRows.map(r=>({...r,shop:sm.get(r.id)||""})).sort((a,b)=>a.purchased_on.localeCompare(b.purchased_on)||a.created_at.localeCompare(b.created_at)||a.id.localeCompare(b.id));
       const live=allStockPurchases.filter(r=>!r.voided_at);
@@ -719,35 +773,6 @@
 
   await loadDedicatedItems();
 }
-
-    // One UUID per purchase intent. Retrying a timed-out request reuses this UUID.
-
-    async function addDedicatedPurchase(item,{qty,amountCents,purchasedOn,note,requestId}) {
-      return supabaseClient.rpc("dhaftar_record_stock_purchase_v1", {
-        p_request_id:requestId,p_item_id:item.id,p_date:purchasedOn,
-        p_quantity:qty,p_amount:amountCents/100,p_note:note || null
-      });
-    }
-
-    async function voidDuplicatePurchase(item,cycle,button) {
-      if (stockStorageMode!=="dedicated") return;
-      const reason=window.prompt("Reason for voiding this purchase (required):","Duplicate entry due to slow network");
-      if (reason===null) return;
-      if (!reason.trim()) { showMessage("A reason is required.",true); return; }
-      if (!window.confirm("Void "+item.name+" purchase of "+cycle.qty+" "+item.unit+" on "+displayDate(cycle.purchasedOn)+"? This will remove it from spending and restock predictions. The record remains in the audit history.")) return;
-      button.disabled=true;
-      try {
-        const {error}=await supabaseClient.rpc("dhaftar_void_stock_purchase",{
-          p_purchase_id:cycle.id,p_reason:reason.trim()
-        });
-        if (error) throw error;
-        await loadDedicatedItems();
-        showMessage("Purchase voided. Restock predictions and spending recalculated.");
-      } catch(error) {
-        showMessage(error.message || "Could not void purchase.",true);
-        button.disabled=false;
-      }
-    }
 
     async function markDedicatedRunout(item,cycle,date) {
       const {error}=await supabaseClient.rpc("dhaftar_mark_runout_v4",{p_item:item.id,p_purchase:cycle.id,p_date:date});
@@ -901,9 +926,9 @@ note.textContent=activeText + prediction + priceText+(a.estimatedRemaining!==nul
             const voidButton=document.createElement("button");
             voidButton.className="button danger";
             voidButton.type="button";
-            voidButton.textContent="Void duplicate";
-            voidButton.setAttribute("aria-label","Void purchase dated "+displayDate(cycle.purchasedOn));
-            voidButton.addEventListener("click",()=>voidDuplicatePurchase(item,cycle,voidButton));
+            voidButton.textContent="Review / undo";
+            voidButton.setAttribute("aria-label", "Review purchase dated "+displayDate(cycle.purchasedOn));
+            voidButton.addEventListener("click",()=>StockReview.undo(cycle.id));
             row.appendChild(voidButton);
           }
           history.appendChild(row);
@@ -934,7 +959,7 @@ note.textContent=activeText + prediction + priceText+(a.estimatedRemaining!==nul
       filtered.forEach((item)=>container.appendChild(itemCard(item)));
     }
 
-    function render() { renderMetrics(); renderShopping(); renderItems(); StockPlanning.render(); }
+    function render() { renderMetrics(); renderShopping(); renderItems(); StockPlanning.render(); StockReview.render(); }
 
     function openPurchase(id) {
       const item=items.find((x)=>x.id===id); if (!item) return;
@@ -1028,7 +1053,7 @@ note.textContent=activeText + prediction + priceText+(a.estimatedRemaining!==nul
         return;
       }
       await StockReceipts.save("stock-purchase",[item.id,qty,amountCents,purchasedOn,note],
-        requestId=>addDedicatedPurchase(item,{qty,amountCents,purchasedOn,note,requestId}),
+        StockReview.write(purchasedOn,[{item_id:item.id,quantity:qty,amount:amountCents/100,note:note || null}],false,null),
         item.name + " purchase saved.");
     }
 
@@ -1127,6 +1152,8 @@ note.textContent=activeText + prediction + priceText+(a.estimatedRemaining!==nul
     document.querySelectorAll("[data-close-dialog]").forEach((button)=>{
       button.addEventListener("click",()=>el(button.dataset.closeDialog).close());
     });
+    StockReview.bind({client:supabaseClient,user:()=>currentUser?.id,refresh:loadDedicatedItems,
+      rows:()=>allStockPurchases,item:id=>reviewItems.get(id),money,date:displayDate,message:showMessage});
     StockReceipts.bind({client:supabaseClient,user:()=>currentUser?.id,refresh:loadDedicatedItems});
     StockPlanning.bind({client:supabaseClient,items:()=>items,ready:()=>phase4Ready,user:()=>currentUser?.id,analytics:itemAnalytics,today:localToday,money,displayDate,allPurchases:()=>allStockPurchases,names:()=>stockNames,refresh:loadDedicatedItems,message:showMessage});
     if (typeof supabaseClient!=="undefined") {
@@ -1141,13 +1168,13 @@ note.textContent=activeText + prediction + priceText+(a.estimatedRemaining!==nul
     }
     init();
   </script>
-  <script src="notifications.js?v=2.1.0"></script>
+  <script src="notifications.js?v=2.2.0"></script>
   <script>if(typeof supabaseClient!=="undefined")DhaftarNotifications.bind(supabaseClient);</script>
-<script src="dhaftar-ux.js?v=2.1.0"></script>
+<script src="dhaftar-ux.js?v=2.2.0"></script>
 <script>DhaftarUX.init();</script>
-<script src="dhaftar-sections.js?v=2.1.0"></script>
+<script src="dhaftar-sections.js?v=2.2.0"></script>
 <script>DhaftarSections.init();</script>
-<script src="dhaftar-smart.js?v=2.1.0"></script>
+<script src="dhaftar-smart.js?v=2.2.0"></script>
 <script>DhaftarSmart.bind(supabaseClient);</script>
 </body>
 </html>

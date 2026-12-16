@@ -18,6 +18,7 @@
     const box = el("stockReceipt"), button = el("stockCheck");
     box.hidden = !message;
     el("stockReceiptText").textContent = message;
+    button.dataset.undo = "false";
     button.hidden = !action;
     button.textContent = label || "Check status";
     button.onclick = action || null;
@@ -77,7 +78,7 @@
       el("stockCheck").disabled = false;
     }
   }
-  async function confirmed(scope, message) {
+  async function confirmed(scope, message, ids = []) {
     retained.delete(scope);
     forms[scope].button.hidden = true;
     const dialog = el(forms[scope].dialog);
@@ -92,6 +93,10 @@
     try {
       await cfg.refresh();
       stale = false;
+      if (ids.length && root.StockReview) {
+        banner(message,()=>root.StockReview.latest(ids),ids.length===1?"Review / undo":"Review purchases");
+        el("stockCheck").dataset.undo = "true";
+      }
     } catch (_) {
       banner("Purchase saved. Could not refresh stock. Do not enter it again.", refresh, "Refresh stock");
     }
@@ -118,7 +123,7 @@
       }
       api.finish(req);
       root.DhaftarStatus?.transaction(scope,"saved");
-      await confirmed(scope,"Purchase already saved. No duplicate was added.");
+      await confirmed(scope,"Purchase already saved. No duplicate was added.",scope===single?[req.id]:[]);
     } catch (_) {
       if (cfg.user() === user) showPending(scope);
     } finally {
@@ -142,13 +147,43 @@
     status.textContent = "Saving… Please wait.";
     let sent = null;
     try {
-      const expected = retained.get(scope) || pending(scope)?.id;
-      await api.submit(user, scope, payload, id => {
-        if (cfg.user() !== user) throw Error("Account changed.");
-        sent = id;
-        return send(id);
-      }, expected);
-      if (cfg.user() === user) await confirmed(scope,message);
+      let approved = [], ids = [];
+      for (;;) {
+        const expected = retained.get(scope) || pending(scope)?.id;
+        try {
+          await api.submit(user, scope, payload, async id => {
+            if (cfg.user() !== user) throw Error("Account changed.");
+            sent = id;
+            const result = await send(id,approved);
+            if (result.error) return result;
+            if (Array.isArray(result.data?.matches) && result.data.matches.length) {
+              throw Object.assign(Error("Review matching purchases."),{
+                code:"STOCK_REVIEW",matches:result.data.matches
+              });
+            }
+            if (result.data?.receipt === id && Array.isArray(result.data.purchases)) {
+              ids = result.data.purchases;
+              return {data:id,error:null};
+            }
+            return result;
+          },expected);
+          break;
+        } catch (error) {
+          if (error.code!=="STOCK_REVIEW" || cfg.user()!==user) throw error;
+          // The procedure returned without writing any lines. Only confirm the
+          // exact set shown. A change on another device triggers a new review.
+          const proceed = await root.StockReview.ask(error.matches,scope===batch);
+          if (cfg.user()!==user) return;
+          if (!proceed) {
+            if (pending(scope)) showPending(scope);
+            else status.textContent="No new purchase saved. Review the details or cancel.";
+            return;
+          }
+          approved = error.matches.map(row=>row.id);
+          status.textContent="Saving… Please wait.";
+        }
+      }
+      if (cfg.user() === user) await confirmed(scope,message,ids);
     } catch (error) {
       if (cfg.user() !== user) return;
       try {

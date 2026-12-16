@@ -151,3 +151,44 @@ assert.equal(clean.bar.dataset.state,"waiting");
 await wait();
 assert.equal(clean.bar.dataset.state,"online");
 console.log("PASS: guarded updates, offline and reconnect indicators, version validation, deep links and reload loop prevention");
+
+// The warning is not a failed save. Cancelling must leave no new pending request.
+const reviewCtx=vm.createContext({});
+vm.runInContext(source("stock-review"),reviewCtx);
+const row={id:"a",created_at:"2026-12-16T08:00:00Z",purchased_on:"2026-12-16",stock_item_id:"rice",quantity:1.25,amount:20.5};
+const duplicates=reviewCtx.StockReview.groups([row,
+  {...row,id:"b",quantity:"1.250",amount:"20.50",note:"second shop"},
+  {...row,id:"c",amount:"20.51"}, {...row,id:"d",quantity:"1.251"},
+  {...row,id:"e",stock_item_id:"milk"},{...row,id:"f",purchased_on:"2026-12-15"},
+  {...row,id:"g",voided_at:"2026-12-16"}]);
+assert.equal(duplicates.length,1);
+assert.deepEqual(Array.from(duplicates[0],r=>r.id),["a","b"]);
+blockRefresh=false;
+for (const scope of [single,batch]) {
+  t=boot();
+  const seen=[];
+  t.ctx.StockReview={ask:async (matches,bulk)=>{
+    assert.equal(bulk,scope===batch);
+    seen.push(matches.length);
+    return false;
+  }};
+  const matched=async()=>({data:{matches:[row]}});
+  await t.ui.save(scope,item,matched,"");
+  assert.deepEqual(seen,[1]);
+  assert.equal(data.size,0);
+  assert.equal(t.states.at(-1)[1],"review");
+  let sentCount=0;
+  t.ctx.StockReview.ask=async matches=>{seen.push(matches.length);return true;};
+  await t.ui.save(scope,item,async (id,allow)=>{
+    if(allow.length===0) return matched();
+    if(allow.length===1) return {data:{matches:[row,{...row,id:"b"}]}};
+    assert.deepEqual([...allow],["a","b"]);
+    sentCount++;
+    return {data:{receipt:id,purchases:[id]}};
+  },"Saved");
+  assert.deepEqual(seen,[1,1,2]);
+  assert.equal(sentCount,1);
+  assert.equal(data.size,0);
+  assert.equal(t.states.at(-1)[1],"saved");
+}
+console.log("PASS: group matching, cancellation, changed match sets and deliberate repeat for both purchase modes");

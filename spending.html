@@ -119,11 +119,11 @@
       .history-row{grid-template-columns:1fr auto}
     }
   </style>
-  <link rel="stylesheet" href="notifications.css?v=2.1.0">
-<link rel="stylesheet" href="dhaftar-ux.css?v=2.1.0">
-<link rel="stylesheet" href="dhaftar-sections.css?v=2.1.0">
-<link rel="stylesheet" href="dhaftar-smart.css?v=2.1.0">
-<link rel="stylesheet" href="dhaftar-status.css?v=2.1.0">
+  <link rel="stylesheet" href="notifications.css?v=2.2.0">
+<link rel="stylesheet" href="dhaftar-ux.css?v=2.2.0">
+<link rel="stylesheet" href="dhaftar-sections.css?v=2.2.0">
+<link rel="stylesheet" href="dhaftar-smart.css?v=2.2.0">
+<link rel="stylesheet" href="dhaftar-status.css?v=2.2.0">
 </head>
 <body>
 <div class="wrap">
@@ -265,10 +265,10 @@
   <a href="statements.html"><span class="icon">•••</span><span>More</span></a>
 </nav>
 
-<script src="dhaftar-status.js?v=2.1.0"></script>
+<script src="dhaftar-status.js?v=2.2.0"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="supabase-client.js?v=2.1.0"></script>
-<script src="transaction-requests.js?v=2.1.0"></script>
+<script src="supabase-client.js?v=2.2.0"></script>
+<script src="transaction-requests.js?v=2.2.0"></script>
 <script>
   const ENJOYMENT_CATEGORIES=["Eating out","Takeaway","Café / dessert","Entertainment","Outing","Special food","Other"];
   const MEDICAL_CATEGORIES=["Consultation","Injection / procedure","Lab / diagnostics","Pharmacy","Hospital / treatment","Transport","Other"];
@@ -554,13 +554,13 @@
   document.documentElement.dataset.theme=localStorage.getItem("dhaftar-theme")||"dark";
   init();
 </script>
-  <script src="notifications.js?v=2.1.0"></script>
+  <script src="notifications.js?v=2.2.0"></script>
   <script>if(typeof supabaseClient!=="undefined")DhaftarNotifications.bind(supabaseClient);</script>
-<script src="dhaftar-ux.js?v=2.1.0"></script>
+<script src="dhaftar-ux.js?v=2.2.0"></script>
 <script>DhaftarUX.init();</script>
-<script src="dhaftar-sections.js?v=2.1.0"></script>
+<script src="dhaftar-sections.js?v=2.2.0"></script>
 <script>DhaftarSections.init();</script>
-<script src="dhaftar-smart.js?v=2.1.0"></script>
+<script src="dhaftar-smart.js?v=2.2.0"></script>
 <script>DhaftarSmart.bind(supabaseClient);</script>
 </body>
 </html>

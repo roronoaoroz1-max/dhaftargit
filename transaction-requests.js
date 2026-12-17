@@ -71,10 +71,10 @@
     } catch (error) {
       let unresolved = true;
       try {
-        if (request && !request.reused && definiteRejection(error)) finish(request);
+        if (request && !request.reused && (definiteRejection(error) || error?.code==="STOCK_REVIEW")) finish(request);
         unresolved = hasPending(userId,scope);
       } catch (_) { /* Keep an uncertain save pending if storage is unavailable. */ }
-      report(unresolved ? "pending" : "rejected");
+      report(unresolved ? "pending" : error?.code==="STOCK_REVIEW" ? "review" : "rejected");
       throw error;
     } finally {
       root.clearTimeout(timer);

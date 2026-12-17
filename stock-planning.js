@@ -81,7 +81,7 @@
   if(!date||date>cfg.today()||!lines.length||new Set(lines.map(x=>x.item_id)).size!==lines.length){el("bulkStatus").textContent="Use a valid date and one line per distinct item.";return;}
   lines.sort((a,b)=>a.item_id.localeCompare(b.item_id));const payload={p_date:date,p_shop:shop,p_lines:lines};
   await root.StockReceipts.save("stock-batch",payload,
-    id=>cfg.client.rpc("dhaftar_record_stock_batch_v4",{p_id:id,...payload}),
+    root.StockReview.write(date,lines,true,shop),
     "All "+lines.length+" purchases saved.");
  }
  function bind(options){

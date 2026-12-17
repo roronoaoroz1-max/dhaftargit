@@ -65,6 +65,7 @@
     else pending.delete(scope);
     clearTimeout(receiptTimer);
     const active = saving.size ? "saving" : pending.size ? "pending" : state;
+    if (active==="review") { notice.hidden=true; return; }
     notice.dataset.state = active;
     notice.textContent = {
       saving:"Saving…", saved:"✓ Saved", pending:"Pending confirmation. Retry only with the same details.",

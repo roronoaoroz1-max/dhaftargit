@@ -32,3 +32,11 @@ do $$ begin
  begin perform public.dhaftar_record_stock_batch_v4(gen_random_uuid(),current_date,null,'[]');raise exception 'Unauthorized batch';exception when insufficient_privilege then null;end;
 end $$;
 rollback;
+
+-- The production void function checks profiles. Supply only the fixture admin.
+create table public.profiles(id uuid primary key,role text);
+insert into public.profiles values ('10000000-0000-4000-8000-000000000001','admin');
+grant select on public.profiles to authenticated;
+\ir ../supabase/migrations/20261022_stock_purchase_void.sql
+\ir ../database/stock_review_v2.sql
+\ir stock-review.test.sql
